@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ITMS - AI Intelligent Traffic Management System</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js" defer></script>
+<style>
+:root{--crimson:#8e2f2e;--peach:#e6b794;--bg:#fbf3ec;--ink:#2b1716;--line:#ead6c6;--low:#2e7d4f;--med:#b7791f;--high:#b3261e}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;color:var(--crimson)}
+h2{margin-bottom:14px}h3{margin-bottom:10px;font-size:1.05rem}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+input[type=checkbox]{width:auto}
+label{display:block;font-size:.85rem;font-weight:600;margin:10px 0 4px}
+button{background:var(--crimson);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+button.alt{background:var(--peach);color:var(--ink)}button.sm{padding:5px 10px;font-size:.82rem}
+button:disabled{opacity:.5;cursor:default}
+.auth{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
+.hero{background:var(--crimson);color:var(--peach);padding:8vw 6vw;display:flex;flex-direction:column;justify-content:center}
+.hero h1{color:var(--peach);font-size:clamp(2rem,4.5vw,3.6rem);line-height:1.1;margin-bottom:18px}
+.hero li{margin:6px 0 0 18px}
+.panel{display:flex;align-items:center;justify-content:center;padding:24px}
+.box{width:100%;max-width:370px}
+.tabs{display:flex;gap:8px;margin-bottom:8px}.tabs button{flex:1}
+.wide{width:100%;margin-top:16px}
+.app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+aside{background:var(--crimson);color:var(--peach);padding:18px 12px}
+aside h1{color:var(--peach);font-size:1.6rem}aside small{display:block;margin-bottom:14px}
+aside nav{display:flex;flex-direction:column;gap:4px}
+aside nav button{background:none;color:var(--peach);text-align:left;white-space:nowrap}
+aside nav button.on{background:var(--peach);color:var(--crimson);font-weight:700}
+main{padding:22px;min-width:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.cards .card{margin:0}.stat b{display:block;font:700 2rem Georgia,serif;color:var(--crimson)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.tag{display:inline-block;padding:2px 9px;border-radius:20px;font-size:.78rem;color:#fff;background:#777}
+.Low,.approved,.done,.online{background:var(--low)}.Medium,.pending{background:var(--med)}.High,.rejected,.offline{background:var(--high)}
+.bar{height:9px;background:var(--line);border-radius:6px;overflow:hidden;margin:3px 0 8px}.bar i{display:block;height:100%;background:var(--crimson)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>label,.row>div{flex:1;min-width:140px}
+.stage{position:relative;background:#1d1010;border-radius:10px;overflow:hidden;margin:12px 0}
+.stage canvas{display:block;width:100%;max-height:65vh;object-fit:contain}
+.muted{color:#7d625c;font-size:.86rem}
+dialog{margin:auto;border:0;border-radius:14px;padding:20px;width:min(430px,94vw);max-height:92vh}
+dialog::backdrop{background:#2b171699}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:9;max-width:92vw}
+@media(max-width:760px){.auth,.app{grid-template-columns:1fr}.app{grid-template-rows:auto 1fr}aside{min-width:0}aside nav{flex-direction:row;overflow-x:auto}main{padding:14px}}
+@media print{aside,.noprint{display:none!important}.app{display:block}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ========== DATABASE (IndexedDB) ========== */
+const STORES=['users','roads','cameras','records','requests','tasks','notes','logs','settings'];
+let idb;
+const openDB=()=>new Promise((res,rej)=>{const r=indexedDB.open('itms-db',1);
+  r.onupgradeneeded=()=>STORES.forEach(s=>r.result.createObjectStore(s,{keyPath:'id'}));
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tx=(store,mode,fn)=>new Promise((res,rej)=>{const t=idb.transaction(store,mode),q=fn(t.objectStore(store));
+  t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)});
+const all=s=>tx(s,'readonly',o=>o.getAll());
+const get=(s,id)=>id?tx(s,'readonly',o=>o.get(id)):Promise.resolve(undefined);
+const put=async(s,v)=>{v.id=v.id||crypto.randomUUID();await tx(s,'readwrite',o=>o.put(v));return v};
+const del=(s,id)=>tx(s,'readwrite',o=>o.delete(id));
+
+/* ========== HELPERS ========== */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const when=t=>new Date(t).toLocaleString();
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const tag=v=>`<span class="tag ${esc(v)}">${esc(v)}</span>`;
+const bar=p=>`<div class="bar"><i style="width:${clamp(p,0,100)}%"></i></div>`;
+const table=(heads,rows,empty='No records yet.')=>rows.length?`<div class="scroll"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`:`<p class="muted">${empty}</p>`;
+const btn=(act,id,label,cls='')=>`<button class="sm ${cls}" data-act="${act}" data-id="${esc(id||'')}">${label}</button>`;
+const card=(title,body)=>`<section class="card"><h3>${title}</h3>${body}</section>`;
+const stat=(n,l)=>`<div class="card stat"><b>${n}</b>${l}</div>`;
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3800)}
+
+/* ========== SECURITY ========== */
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function hashPass(pass,salt){
+  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:150000,hash:'SHA-256'},k,256));
+}
+async function setPassword(u,pass){if(pass.length<8)throw Error('Password must be at least 8 characters');u.salt=crypto.randomUUID();u.hash=await hashPass(pass,u.salt)}
+let me=null,view='dashboard',loginRole='admin';
+const isAdmin=()=>me&&me.role==='admin';
+const needAdmin=()=>{if(!isAdmin())throw Error('Admin permission required')};
+async function myRoads(){const r=await all('roads');return isAdmin()?r:r.filter(x=>(me.roads||[]).includes(x.id))}
+async function needRoad(id){if(!(await myRoads()).some(r=>r.id===id))throw Error('You are not assigned to this road')}
+const log=text=>put('logs',{userId:me.id,name:me.name,text,ts:Date.now()});
+const notify=(userId,text)=>put('notes',{userId,text,ts:Date.now(),read:false});
+async function notifyAdmins(text){for(const u of await all('users'))if(u.role==='admin')await notify(u.id,text)}
+
+/* ========== ANALYTICS AND AI LOGIC ========== */
+const level=p=>p<35?'Low':p<70?'Medium':'High';
+const latest=(records,roadId)=>records.filter(r=>r.roadId===roadId).sort((a,b)=>b.ts-a.ts)[0];
+const weights=async()=>(await get('settings','weights'))||{id:'weights',density:50,wait:30,forecast:20};
+
+/* Ridge regression on time-of-day features, trained on each road's saved history */
+const features=t=>{const d=new Date(t),a=(d.getHours()+d.getMinutes()/60)/24*2*Math.PI;return[1,Math.sin(a),Math.cos(a),Math.sin(2*a),Math.cos(2*a)]};
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){for(let k=i+1;k<n;k++){const f=A[k][i]/A[i][i];for(let j=i;j<n;j++)A[k][j]-=f*A[i][j];b[k]-=f*b[i]}}
+  const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s=b[i];for(let j=i+1;j<n;j++)s-=A[i][j]*x[j];x[i]=s/A[i][i]}return x}
+function trainModel(records,roadId){
+  const data=records.filter(r=>r.roadId===roadId).sort((a,b)=>a.ts-b.ts);
+  if(data.length<6)return null;
+  const mean=data.reduce((s,r)=>s+r.congestion,0)/data.length;
+  const A=[...Array(5)].map((_,i)=>[...Array(5)].map((_,j)=>i===j?1:0)),b=Array(5).fill(0);
+  data.forEach(r=>{const f=features(r.ts);f.forEach((v,i)=>{b[i]+=v*(r.congestion-mean);f.forEach((w,j)=>A[i][j]+=v*w)})});
+  const w=solve(A,b),base=t=>mean+features(t).reduce((s,v,i)=>s+v*w[i],0),last=data[data.length-1];
+  return{count:data.length,predict:t=>clamp(Math.round(base(t)+(last.congestion-base(last.ts))*Math.exp(-Math.max(0,t-last.ts)/72e5)),0,100)};
+}
+/* Explainable priority: every point of the score comes from a visible factor */
+async function priorities(){
+  const [roads,records,w]=[await myRoads(),await all('records'),await weights()];
+  const total=(w.density+w.wait+w.forecast)||1;
+  return roads.map(road=>{
+    const r=latest(records,road.id),m=trainModel(records,road.id);
+    const density=r?r.congestion:0,wait=r?r.wait:0,next=m?m.predict(Date.now()+36e5):density;
+    const parts=[
+      ['Traffic density',density*w.density/total,`${density}% congestion (${level(density)})`],
+      ['Waiting time',clamp(wait/120*100,0,100)*w.wait/total,`vehicles waiting about ${wait} s`],
+      ['Forecast (1 hour)',next*w.forecast/total,m?`${next}% expected`:'not enough history, current level used']];
+    const score=Math.round(parts.reduce((s,p)=>s+p[1],0));
+    return{road,record:r,score,parts,green:Math.round(15+score*.45)};
+  }).sort((a,b)=>b.score-a.score);
+}
+function explain(p,rank,list){
+  if(!p.record)return 'No traffic record yet, so this road gets the minimum green time.';
+  const main=[...p.parts].sort((a,b)=>b[1]-a[1])[0];
+  let s=`${p.road.name} is ranked #${rank+1} with a score of ${p.score}/100. The largest factor is ${main[0].toLowerCase()}: ${main[2]}.`;
+  const n=list[rank+1];
+  if(n)s+=p.score===n.score?` It is tied with ${n.road.name}.`:` It is ${p.score-n.score} points ahead of ${n.road.name}.`;
+  return s+` Recommended green time: ${p.green} s.`;
+}
+
+/* ========== FORMS ========== */
+function form(title,fields,save){
+  const d=$('#dlg');
+  d.innerHTML=`<form><h3>${title}</h3>${fields.map(f=>{
+    const a=`name="${f.name}" ${f.optional?'':'required'}`,v=f.value??'';
+    let c;
+    if(f.type==='select')c=`<select ${a}>${f.options.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+    else if(f.type==='checks')c=f.options.map(([k,t])=>`<div><input type="checkbox" name="${f.name}" value="${esc(k)}" ${(v||[]).includes(k)?'checked':''}> ${esc(t)}</div>`).join('')||'<p class="muted">Add roads first.</p>';
+    else if(f.type==='textarea')c=`<textarea ${a} rows="3">${esc(v)}</textarea>`;
+    else c=`<input ${a} type="${f.type||'text'}" value="${esc(v)}" ${f.min!=null?`min="${f.min}" max="${f.max}"`:''}>`;
+    return `<label>${f.label}</label>${c}`}).join('')}
+    <div class="row" style="margin-top:16px"><button type="submit">Save</button><button type="button" class="alt" data-act="close">Cancel</button></div></form>`;
+  d.querySelector('form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o={};
+    fields.forEach(f=>o[f.name]=f.type==='checks'?fd.getAll(f.name):f.type==='number'?Number(fd.get(f.name)):String(fd.get(f.name)).trim());
+    try{await save(o);d.close();await render();toast('Saved')}catch(x){toast(x.message)}};
+  d.showModal();
+}
+
+/* ========== LOGIN ========== */
+async function authScreen(){
+  const first=!(await all('users')).some(u=>u.role==='admin');
+  $('#root').innerHTML=`<div class="auth"><div class="hero"><h1>Intelligent Traffic Management System</h1><p>AI that counts, predicts and explains.</p><ul><li>Vehicle detection and counting</li><li>Congestion forecasting</li><li>Smart signal timing</li><li>Waiting-time based road priority</li><li>Explainable decisions</li></ul></div>
+  <div class="panel"><form class="box" id="auth">${first?`<h2>Create Admin account</h2><p class="muted">First-time setup for this browser.</p><label>Full name</label><input name="name" required>`
+  :`<div class="tabs">${['admin','employee'].map(r=>`<button type="button" class="${loginRole===r?'':'alt'}" data-act="tab" data-id="${r}">${r==='admin'?'Admin':'Employee'}</button>`).join('')}</div><h2>${loginRole==='admin'?'Admin':'Employee'} Login</h2>`}
+  <label>Username</label><input name="username" required autocomplete="username">
+  <label>Password</label><input name="password" type="password" required minlength="8">
+  <button class="wide">${first?'Create account':'Log in'}</button></form></div></div>`;
+  $('#auth').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),name=f.username.trim().toLowerCase();
+    try{
+      let u;
+      if(first){u={name:f.name.trim(),username:name,role:'admin',roads:[]};await setPassword(u,f.password);await put('users',u)}
+      else{
+        const lock=JSON.parse(localStorage.getItem('itms-lock')||'{"n":0,"until":0}');
+        if(Date.now()<lock.until)throw Error('Too many attempts. Wait one minute.');
+        u=(await all('users')).find(x=>x.username===name&&x.role===loginRole);
+        if(!u||await hashPass(f.password,u.salt)!==u.hash){lock.n++;if(lock.n>=5){lock.n=0;lock.until=Date.now()+6e4}localStorage.setItem('itms-lock',JSON.stringify(lock));throw Error('Wrong username or password')}
+        localStorage.removeItem('itms-lock');
+      }
+      me=u;view='dashboard';sessionStorage.setItem('itms-user',u.id);await log('Logged in');render();
+    }catch(x){toast(x.message)}};
+}
+
+/* ========== PAGES ========== */
+const MENU={
+  admin:{dashboard:'Dashboard',employees:'Employees',roads:'Roads & Cameras',monitor:'AI Monitoring',predict:'Predictions',signals:'Signals',requests:'Signal Requests',tasks:'Tasks',reports:'Reports & History',activity:'Activity',notes:'Notifications',settings:'Settings'},
+  employee:{dashboard:'Dashboard',roads:'My Roads',monitor:'AI Monitoring',predict:'Predictions',signals:'Signals',requests:'My Requests',tasks:'My Tasks',reports:'Reports & History',notes:'Notifications',settings:'Settings'}};
+const PAGES={
+async dashboard(){
+  const roads=await myRoads(),ids=roads.map(r=>r.id),records=(await all('records')).filter(r=>ids.includes(r.roadId)),list=await priorities();
+  const now=roads.map(r=>({r,l:latest(records,r.id)}));
+  const veh=records.filter(r=>new Date(r.ts).toDateString()===new Date().toDateString()).reduce((s,r)=>s+r.total,0);
+  const open=(await all('tasks')).filter(t=>t.status==='pending'&&(isAdmin()||t.userId===me.id)).length;
+  const pend=(await all('requests')).filter(t=>t.status==='pending'&&(isAdmin()||t.userId===me.id)).length;
+  return `<div class="cards">${stat(roads.length,isAdmin()?'Roads':'Assigned roads')}${isAdmin()?stat((await all('users')).filter(u=>u.role==='employee').length,'Employees'):''}${stat(veh,'Vehicles counted today')}${stat(now.filter(x=>x.l&&x.l.level==='High').length,'Congested roads')}${stat(open,'Open tasks')}${stat(pend,'Pending requests')}</div>`
+  +card('Current congestion',now.length?now.map(({r,l})=>`<div><b>${esc(r.name)}</b> ${l?`${tag(l.level)} <span class="muted">${l.congestion}% · ${when(l.ts)}${l.source==='Sample'?' · sample data':''}</span>${bar(l.congestion)}`:'<span class="muted">No data yet</span>'+bar(0)}</div>`).join(''):'<p class="muted">No roads yet.</p>')
+  +(list[0]?card('Priority road now (Explainable AI)',`<p>${esc(explain(list[0],0,list))}</p>`):'');
+},
+async employees(){needAdmin();
+  const roads=await all('roads'),users=(await all('users')).filter(u=>u.role==='employee');
+  return `<p style="margin-bottom:12px">${btn('editUser','','+ Add employee')}</p>`+card('Employee accounts',table(['Name','Username','Assigned roads',''],users.map(u=>[esc(u.name),esc(u.username),esc(roads.filter(r=>u.roads.includes(r.id)).map(r=>r.name).join(', ')||'None'),btn('editUser',u.id,'Edit / assign roads')+' '+btn('delUser',u.id,'Delete','alt')])));
+},
+async roads(){
+  const roads=await myRoads(),cams=await all('cameras'),ids=roads.map(r=>r.id);
+  return (isAdmin()?`<p style="margin-bottom:12px">${btn('editRoad','','+ Add road')} ${btn('editCam','','+ Add camera')}</p>`:'')
+  +card('Roads',table(['Road','Location','Capacity in view','Green time',...(isAdmin()?['']:[])],roads.map(r=>[esc(r.name),esc(r.location),r.capacity+' vehicles',r.green+' s',...(isAdmin()?[btn('editRoad',r.id,'Edit')+' '+btn('delRoad',r.id,'Delete','alt')]:[])])))
+  +card('Traffic cameras',table(['Camera','Road','Status',...(isAdmin()?['']:[])],cams.filter(c=>ids.includes(c.roadId)).map(c=>[esc(c.name),esc(roads.find(r=>r.id===c.roadId)?.name),tag(c.status),...(isAdmin()?[btn('editCam',c.id,'Edit')+' '+btn('delCam',c.id,'Delete','alt')]:[])])));
+},
+async monitor(){
+  const roads=await myRoads();
+  if(!roads.length)return card('AI monitoring',`<p class="muted">${isAdmin()?'Add a road first.':'No road has been assigned to you yet.'}</p>`);
+  const cams=(await all('cameras')).filter(c=>c.status==='online'&&roads.some(r=>r.id===c.roadId));
+  const recs=(await all('records')).filter(r=>roads.some(x=>x.id===r.roadId)).sort((a,b)=>b.ts-a.ts).slice(0,10);
+  return card('AI vehicle detection',`<div class="row"><label>Road<select id="mRoad">${roads.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></label>
+  <label>Camera (optional)<select id="mCam"><option value="">Uploaded file</option>${cams.map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(roads.find(r=>r.id===c.roadId).name)})</option>`).join('')}</select></label>
+  <label>Upload video or image<input type="file" id="mFile" accept="video/*,image/*"></label></div>
+  <p style="margin-top:10px">${btn('webcam','','Start live camera')} ${btn('stop','','Stop','alt')}</p>
+  <p id="mStatus" class="muted">Choose a traffic video, an image, or start the camera. Internet is needed to load the AI model.</p>
+  <div class="stage"><canvas id="mCanvas" width="640" height="360"></canvas></div>
+  <div class="cards" id="mStats"></div>
+  <label>Waiting time in seconds (measured from stopped vehicles, you can correct it)</label><input id="mWait" type="number" min="0" max="3600" value="0">
+  <button class="wide" id="mSave" data-act="saveRecord" disabled>Save result to database</button>`)
+  +card('Latest results',recordTable(recs,roads));
+},
+async predict(){
+  const roads=await myRoads(),records=await all('records');
+  return card('Future congestion forecast',`<p class="muted">A regression model learns each road's time-of-day pattern from saved records. It needs at least 6 records, and it improves with data spread over several days.</p>`)
+  +(roads.map(r=>{const m=trainModel(records,r.id);return card(esc(r.name),m?`<p class="muted">Trained on ${m.count} records</p>`+[1,2,3,4,5,6].map(h=>{const t=Date.now()+h*36e5,p=m.predict(t);return`<div>${new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} — ${p}% ${tag(level(p))}${bar(p)}</div>`}).join(''):'<p class="muted">Not enough records yet.</p>')}).join('')||card('No roads','<p class="muted">No roads to forecast.</p>'));
+},
+async signals(){
+  const list=await priorities();
+  return list.map((p,i)=>card(`#${i+1} ${esc(p.road.name)} — score ${p.score}/100`,`<p>${esc(explain(p,i,list))}</p><br>${p.parts.map(x=>`<div class="muted">${x[0]}: +${x[1].toFixed(1)} points (${esc(x[2])})</div>${bar(x[1])}`).join('')}
+  <p>Current green: <b>${p.road.green} s</b> · AI recommended: <b>${p.green} s</b></p><p style="margin-top:8px">${isAdmin()?btn('applyGreen',p.road.id,'Apply recommendation')+' '+btn('manualGreen',p.road.id,'Set manually','alt'):btn('request',p.road.id,'Request signal change')}</p>`)).join('')||card('Signals','<p class="muted">No roads available.</p>');
+},
+async requests(){
+  const roads=await all('roads'),users=await all('users');
+  const list=(await all('requests')).filter(q=>isAdmin()||q.userId===me.id).sort((a,b)=>b.ts-a.ts);
+  return card('Signal change requests',table(['Date','Employee','Road','Green time','Reason','Status',...(isAdmin()?['']:[])],list.map(q=>[when(q.ts),esc(users.find(u=>u.id===q.userId)?.name||'Deleted'),esc(roads.find(r=>r.id===q.roadId)?.name||'Deleted'),q.green+' s',esc(q.reason),tag(q.status),...(isAdmin()?[q.status==='pending'?btn('approve',q.id,'Approve')+' '+btn('reject',q.id,'Reject','alt'):'']:[])])));
+},
+async tasks(){
+  const roads=await all('roads'),users=await all('users');
+  const list=(await all('tasks')).filter(t=>isAdmin()||t.userId===me.id).sort((a,b)=>b.ts-a.ts);
+  return (isAdmin()?`<p style="margin-bottom:12px">${btn('addTask','','+ Assign task')}</p>`:'')+card('Tasks',table(['Task','Employee','Road','Due','Status',''],list.map(t=>[`<b>${esc(t.title)}</b><br><span class="muted">${esc(t.details)}</span>`,esc(users.find(u=>u.id===t.userId)?.name),esc(roads.find(r=>r.id===t.roadId)?.name||'-'),esc(t.due),tag(t.status),isAdmin()?btn('delTask',t.id,'Delete','alt'):t.status==='pending'?btn('doneTask',t.id,'Mark complete'):''])));
+},
+async reports(){
+  const roads=await myRoads();
+  return `<div class="card noprint"><h3>Generate report</h3><div class="row"><label>Road<select id="fRoad"><option value="">All ${isAdmin()?'':'my '}roads</option>${roads.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></label><label>From<input type="date" id="fFrom"></label><label>To<input type="date" id="fTo"></label></div><p style="margin-top:12px">${btn('report','','Show report')} ${btn('csv','','Download CSV','alt')} ${btn('print','','Print / Save PDF','alt')}</p></div><div id="rOut"></div>`;
+},
+async activity(){needAdmin();
+  const list=(await all('logs')).sort((a,b)=>b.ts-a.ts).slice(0,200);
+  return card('Employee and system activity',table(['Date','User','Activity'],list.map(l=>[when(l.ts),esc(l.name),esc(l.text)])));
+},
+async notes(){
+  const list=(await all('notes')).filter(n=>n.userId===me.id).sort((a,b)=>b.ts-a.ts);
+  const html=(isAdmin()?`<p style="margin-bottom:12px">${btn('send','','+ Send notification')}</p>`:'')+card('My notifications',table(['Date','Message',''],list.map(n=>[when(n.ts),esc(n.text),n.read?'':tag('pending').replace('>pending<','>new<')])));
+  for(const n of list.filter(n=>!n.read)){n.read=true;await put('notes',n)}
+  return html;
+},
+async settings(){
+  const w=await weights();
+  return card('My account',btn('password','','Change password'))+(isAdmin()?card('AI priority weights',`<p>Density ${w.density} · Waiting time ${w.wait} · Forecast ${w.forecast}</p><p style="margin-top:8px">${btn('weights','','Change weights')}</p>`)
+  +card('Data',`<p class="muted">Data is stored only in this browser. Download a backup to keep it or move it to another computer. A backup includes password hashes, so keep it private and do not upload it to GitHub.</p><p style="margin-top:10px">${btn('backup','','Download backup')} ${btn('sample','','Load sample data','alt')}</p><label>Restore backup (replaces all current data)</label><input type="file" id="restore" accept=".json">`):'');
+}};
+
+const recordTable=(list,roads)=>table(['Date','Road','Cars','Bikes','Buses','Trucks','Total','Congestion','Wait','Source'],list.map(r=>[when(r.ts),esc(roads.find(x=>x.id===r.roadId)?.name),r.cars,r.motorcycles,r.buses,r.trucks,r.total,`${tag(r.level)} ${r.congestion}%`,r.wait+' s',esc(r.source)]));
+async function filtered(){
+  const roads=await myRoads(),ids=roads.map(r=>r.id),id=$('#fRoad').value,from=$('#fFrom').value,to=$('#fTo').value;
+  const list=(await all('records')).filter(r=>ids.includes(r.roadId)&&(!id||r.roadId===id)&&(!from||r.ts>=new Date(from+'T00:00'))&&(!to||r.ts<=new Date(to+'T23:59:59'))).sort((a,b)=>b.ts-a.ts);
+  return{roads,list};
+}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+/* ========== AI DETECTION ========== */
+const TYPES={car:'cars',motorcycle:'motorcycles',bus:'buses',truck:'trucks'};
+let model=null,run=0,stream=null,media=null,result=null;
+function stopAI(){run++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(media&&media.pause){media.pause();URL.revokeObjectURL(media.src)}media=null}
+async function loadModel(){
+  if(model)return model;
+  if(!window.cocoSsd)throw Error('AI library did not load. Check your internet connection and refresh.');
+  $('#mStatus').textContent='Loading AI model (first time can take a while)...';
+  return model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+}
+/* Detect every frame and track boxes so one vehicle is counted only once */
+async function analyse(source,isVideo,label){
+  const id=run,net=await loadModel(),road=await get('roads',$('#mRoad').value),roadId=road.id;
+  if(id!==run)return;
+  const cv=$('#mCanvas'),g=cv.getContext('2d');
+  const counts={cars:0,motorcycles:0,buses:0,trucks:0};
+  let tracks=[],frames=0,sum=0,longest=0;
+  result=null;$('#mSave').disabled=true;$('#mRoad').disabled=true;
+  do{
+    const found=(await net.detect(source,50,.4)).filter(d=>TYPES[d.class]);
+    if(id!==run)return;
+    cv.width=source.videoWidth||source.naturalWidth;cv.height=source.videoHeight||source.naturalHeight;
+    g.drawImage(source,0,0,cv.width,cv.height);
+    g.lineWidth=Math.max(2,cv.width/400);g.font=`bold ${Math.max(14,cv.width/50)}px sans-serif`;
+    const now=isVideo&&!stream?source.currentTime:performance.now()/1000,used=new Set();
+    for(const d of found){
+      const [x,y,w,h]=d.bbox,cx=x+w/2,cy=y+h/2;
+      g.strokeStyle=g.fillStyle='#e6b794';g.strokeRect(x,y,w,h);g.fillText(`${d.class} ${Math.round(d.score*100)}%`,x,Math.max(16,y-5));
+      let t=null,best=Math.max(w,h)*.8;
+      for(const k of tracks){const dist=Math.hypot(k.cx-cx,k.cy-cy);if(!used.has(k)&&dist<best){best=dist;t=k}}
+      if(!t){t={cx,cy,ax:cx,ay:cy,since:now,hits:0};tracks.push(t)}
+      used.add(t);t.cx=cx;t.cy=cy;t.seen=now;t.hits++;
+      if(t.hits===(isVideo?3:1))counts[TYPES[d.class]]++;
+      if(Math.hypot(t.ax-cx,t.ay-cy)>Math.max(w,h)*.25){t.ax=cx;t.ay=cy;t.since=now}
+      else if(isVideo)longest=Math.max(longest,now-t.since);
+    }
+    tracks=tracks.filter(t=>now-t.seen<1.5);
+    frames++;sum+=found.length;
+    const congestion=Math.round(clamp(sum/frames/road.capacity*100,0,100)),total=Object.values(counts).reduce((a,b)=>a+b,0);
+    result={roadId,cameraId:$('#mCam').value,...counts,total,congestion,level:level(congestion),source:label};
+    $('#mStats').innerHTML=stat(counts.cars,'Cars')+stat(counts.motorcycles,'Motorcycles')+stat(counts.buses,'Buses')+stat(counts.trucks,'Trucks')+stat(found.length,'In view now')+stat(congestion+'%',`${level(congestion)} density`);
+    $('#mWait').value=Math.round(longest);
+    $('#mStatus').textContent=isVideo?'Analysing... press Stop, then save the result.':'Image analysed.';
+    $('#mSave').disabled=false;
+    await new Promise(requestAnimationFrame);
+  }while(isVideo&&id===run&&!source.ended);
+  if(id===run&&isVideo)$('#mStatus').textContent='Video finished. You can save the result.';
+}
+async function onFile(file){
+  stopAI();if(!file)return;
+  const url=URL.createObjectURL(file),isVideo=file.type.startsWith('video');
+  const el=isVideo?document.createElement('video'):new Image();media=el;
+  if(isVideo){el.muted=true;el.playsInline=true}
+  el.src=url;
+  try{
+    if(isVideo){await new Promise((res,rej)=>{el.onloadeddata=res;el.onerror=()=>rej(Error('This video format is not supported. Use MP4 (H.264) or WebM.'))});await loadModel();await el.play()}
+    else await el.decode();
+    await analyse(el,isVideo,isVideo?'AI video':'AI image');
+  }catch(x){$('#mStatus').textContent=x.message||'Could not read this file.'}
+}
+
+/* ========== ACTIONS ========== */
+const empFields=(u,roads)=>[{name:'name',label:'Full name',value:u.name},{name:'username',label:'Username',value:u.username},{name:'password',label:u.id?'New password (leave empty to keep)':'Password (min 8 characters)',type:'password',optional:!!u.id},{name:'roads',label:'Assigned roads',type:'checks',options:roads.map(r=>[r.id,r.name]),value:u.roads}];
+const opts=list=>list.map(x=>[x.id,x.name]);
+const sure=m=>confirm(m||'Delete this item?');
+async function setGreen(roadId,green){needAdmin();const r=await get('roads',roadId);r.green=green;await put('roads',r);await log(`Set green time of ${r.name} to ${green} s`);
+  for(const u of await all('users'))if((u.roads||[]).includes(roadId))await notify(u.id,`Green time for ${r.name} is now ${green} s`)}
+const ACT={
+  close:()=>$('#dlg').close(),
+  tab:id=>{loginRole=id;authScreen()},
+  go:id=>{view=id;render()},
+  async logout(){await log('Logged out');me=null;sessionStorage.removeItem('itms-user');render()},
+  async editUser(id){needAdmin();const u=(await get('users',id))||{roads:[]};
+    form(id?'Edit employee':'Add employee',empFields(u,await all('roads')),async o=>{needAdmin();const username=o.username.toLowerCase();
+      if((await all('users')).some(x=>x.username===username&&x.id!==u.id))throw Error('Username already exists');
+      const nu={...u,name:o.name,username,roads:o.roads,role:'employee'};if(o.password||!u.id)await setPassword(nu,o.password);
+      await put('users',nu);await notify(nu.id,'Your account or assigned roads were updated');await log(`Saved employee ${o.name}`)})},
+  async delUser(id){needAdmin();if(!sure('Delete this employee?'))return;const u=await get('users',id);await del('users',id);
+    for(const t of await all('tasks'))if(t.userId===id)await del('tasks',t.id);await log(`Deleted employee ${u.name}`);render()},
+  async editRoad(id){needAdmin();const r=(await get('roads',id))||{capacity:15,green:30};
+    form(id?'Edit road':'Add road',[{name:'name',label:'Road name',value:r.name},{name:'location',label:'Location',value:r.location},{name:'capacity',label:'Vehicles that fill the camera view',type:'number',min:1,max:500,value:r.capacity},{name:'green',label:'Current green time (s)',type:'number',min:5,max:180,value:r.green}],
+    async o=>{needAdmin();await put('roads',{...r,...o});await log(`Saved road ${o.name}`)})},
+  async delRoad(id){needAdmin();if(!sure('Delete this road, its cameras and its records?'))return;await del('roads',id);
+    for(const s of ['cameras','records','requests'])for(const x of await all(s))if(x.roadId===id)await del(s,x.id);
+    for(const u of await all('users'))if(u.roads?.includes(id)){u.roads=u.roads.filter(x=>x!==id);await put('users',u)}
+    await log('Deleted a road');render()},
+  async editCam(id){needAdmin();const roads=await all('roads');if(!roads.length)return toast('Add a road first');const c=(await get('cameras',id))||{status:'online'};
+    form(id?'Edit camera':'Add camera',[{name:'name',label:'Camera name',value:c.name},{name:'roadId',label:'Road',type:'select',options:opts(roads),value:c.roadId},{name:'status',label:'Status',type:'select',options:[['online','Online'],['offline','Offline']],value:c.status}],
+    async o=>{needAdmin();await put('cameras',{...c,...o});await log(`Saved camera ${o.name}`)})},
+  async delCam(id){needAdmin();if(!sure())return;await del('cameras',id);render()},
+  async webcam(){stopAI();
+    try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=s;stream=s;await v.play();await analyse(v,true,'AI live camera')}
+    catch(x){$('#mStatus').textContent='Camera problem: '+x.message}},
+  stop(){stopAI();$('#mRoad').disabled=false;$('#mStatus').textContent=result?'Stopped. You can save the result.':'Stopped.'},
+  async saveRecord(){if(!result)return;await needRoad(result.roadId);const r={...result,wait:clamp(Number($('#mWait').value)||0,0,3600),userId:me.id,ts:Date.now()};
+    stopAI();result=null;await put('records',r);const road=await get('roads',r.roadId);await log(`Saved AI result for ${road.name}: ${r.total} vehicles, ${r.level}`);
+    if(r.level==='High')await notifyAdmins(`High congestion on ${road.name} (${r.congestion}%)`);await render();toast('Result saved')},
+  async applyGreen(id){const p=(await priorities()).find(x=>x.road.id===id);await setGreen(id,p.green);await render();toast('Recommendation applied')},
+  async manualGreen(id){needAdmin();const r=await get('roads',id);form('Set green time',[{name:'green',label:'Seconds',type:'number',min:5,max:180,value:r.green}],o=>setGreen(id,o.green))},
+  async request(id){await needRoad(id);const p=(await priorities()).find(x=>x.road.id===id);
+    form('Signal change request',[{name:'green',label:'Requested green time (s)',type:'number',min:5,max:180,value:p.green},{name:'reason',label:'Reason',type:'textarea'}],async o=>{await needRoad(id);
+      await put('requests',{...o,roadId:id,userId:me.id,status:'pending',ts:Date.now()});await notifyAdmins(`${me.name} requested ${o.green} s green for ${p.road.name}`);await log(`Requested signal change for ${p.road.name}`)})},
+  async approve(id){await decide(id,'approved')},
+  async reject(id){await decide(id,'rejected')},
+  async addTask(){needAdmin();const users=(await all('users')).filter(u=>u.role==='employee');if(!users.length)return toast('Add an employee first');const roads=await all('roads');
+    form('Assign task',[{name:'title',label:'Title'},{name:'details',label:'Details',type:'textarea'},{name:'userId',label:'Employee',type:'select',options:opts(users)},{name:'roadId',label:'Road',type:'select',options:[['','No specific road'],...opts(roads)],optional:true},{name:'due',label:'Due date',type:'date'}],async o=>{needAdmin();
+      const u=users.find(x=>x.id===o.userId);if(o.roadId&&!u.roads.includes(o.roadId))throw Error('This road is not assigned to that employee');
+      await put('tasks',{...o,status:'pending',ts:Date.now()});await notify(o.userId,`New task: ${o.title}`);await log(`Assigned task "${o.title}" to ${u.name}`)})},
+  async delTask(id){needAdmin();if(!sure())return;await del('tasks',id);render()},
+  async doneTask(id){const t=await get('tasks',id);if(t.userId!==me.id)throw Error('Not your task');t.status='done';await put('tasks',t);await log(`Completed task "${t.title}"`);await notifyAdmins(`${me.name} completed task: ${t.title}`);render()},
+  async send(){needAdmin();const users=(await all('users')).filter(u=>u.role==='employee');
+    form('Send notification',[{name:'to',label:'To',type:'select',options:[['all','All employees'],...opts(users)]},{name:'text',label:'Message',type:'textarea'}],async o=>{needAdmin();for(const u of users)if(o.to==='all'||o.to===u.id)await notify(u.id,o.text);await log('Sent a notification')})},
+  async password(){form('Change password',[{name:'old',label:'Current password',type:'password'},{name:'next',label:'New password',type:'password'}],async o=>{
+    if(await hashPass(o.old,me.salt)!==me.hash)throw Error('Current password is wrong');const u={...me};await setPassword(u,o.next);me=await put('users',u);await log('Changed password')})},
+  async weights(){needAdmin();const w=await weights();form('AI priority weights',['density','wait','forecast'].map(k=>({name:k,label:k==='wait'?'Waiting time':k[0].toUpperCase()+k.slice(1),type:'number',min:0,max:100,value:w[k]})),async o=>{needAdmin();await put('settings',{id:'weights',...o});await log('Changed AI weights')})},
+  async report(){const {roads,list}=await filtered();const sum=k=>list.reduce((s,r)=>s+r[k],0);
+    $('#rOut').innerHTML=`<div class="cards">${stat(list.length,'Records')}${stat(sum('total'),'Vehicles')}${stat(list.length?Math.round(sum('congestion')/list.length)+'%':'-','Average congestion')}${stat(list.filter(r=>r.level==='High').length,'High traffic records')}</div>`+card('Traffic report and history',recordTable(list,roads));await log('Generated a traffic report')},
+  async csv(){const {roads,list}=await filtered();const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return`"${s.replace(/"/g,'""')}"`};
+    download('traffic-report.csv',[['Date','Road','Cars','Motorcycles','Buses','Trucks','Total','Congestion %','Level','Wait s','Source'],...list.map(r=>[when(r.ts),roads.find(x=>x.id===r.roadId)?.name,r.cars,r.motorcycles,r.buses,r.trucks,r.total,r.congestion,r.level,r.wait,r.source])].map(r=>r.map(cell).join(',')).join('\n'),'text/csv')},
+  print:()=>window.print(),
+  async backup(){needAdmin();const data={};for(const s of STORES)data[s]=await all(s);download('itms-backup.json',JSON.stringify(data),'application/json')},
+  async sample(){needAdmin();if((await all('records')).some(r=>r.source==='Sample'))return toast('Sample data is already loaded');
+    const defs=[['Main Boulevard','City centre',.75],['University Road','North side',.5],['Airport Road','East side',.3]];
+    for(const [name,location,busy] of defs){const road=await put('roads',{name:name+' (sample)',location,capacity:20,green:30});await put('cameras',{name:name+' Cam 1',roadId:road.id,status:'online'});
+      for(let h=72;h>0;h-=2){const ts=Date.now()-h*36e5,hr=new Date(ts).getHours();const peak=Math.exp(-((hr-9)**2)/6)+Math.exp(-((hr-18)**2)/8);
+        const congestion=Math.round(clamp((.2+peak*.8)*busy*100+Math.random()*10,0,100)),total=Math.round(congestion/100*40),m=Math.round(total*.3),b=Math.round(total*.05),t=Math.round(total*.08);
+        await put('records',{roadId:road.id,cameraId:'',cars:total-m-b-t,motorcycles:m,buses:b,trucks:t,total,congestion,level:level(congestion),wait:Math.round(congestion*.9),source:'Sample',userId:me.id,ts})}}
+    await log('Loaded sample data');await render();toast('Sample data loaded')}
+};
+async function decide(id,status){needAdmin();const q=await get('requests',id);if(q.status!=='pending')return;q.status=status;await put('requests',q);
+  const r=await get('roads',q.roadId);if(status==='approved')await setGreen(q.roadId,q.green);
+  await notify(q.userId,`Your signal request for ${r.name} was ${status}`);await log(`${status} a signal request for ${r.name}`);render()}
+
+async function restore(file){needAdmin();
+  try{const data=JSON.parse(await file.text());
+    if(!STORES.every(s=>Array.isArray(data[s])&&data[s].every(x=>x&&typeof x.id==='string'&&/^[\w-]+$/.test(x.id)))||!data.users.some(u=>u.role==='admin'))throw Error('This is not a valid ITMS backup');
+    if(!sure('Replace ALL current data with this backup?'))return;
+    for(const s of STORES){await tx(s,'readwrite',o=>o.clear());for(const x of data[s])await put(s,x)}
+    me=null;sessionStorage.removeItem('itms-user');render();toast('Backup restored. Please log in.')
+  }catch(x){toast(x.message)}}
+
+/* ========== APP SHELL ========== */
+async function render(){
+  stopAI();result=null;
+  if(me){me=await get('users',me.id)}
+  if(!me)return authScreen();
+  const menu=MENU[me.role];if(!menu[view])view='dashboard';
+  const unread=(await all('notes')).filter(n=>n.userId===me.id&&!n.read).length;
+  const body=await PAGES[view]();
+  $('#root').innerHTML=`<div class="app"><aside><h1>ITMS</h1><small>${isAdmin()?'Admin':'Employee'} Portal · ${esc(me.name)}</small><nav>${Object.entries(menu).map(([k,v])=>`<button class="${k===view?'on':''}" data-act="go" data-id="${k}">${v}${k==='notes'&&unread&&view!=='notes'?` (${unread})`:''}</button>`).join('')}<button data-act="logout">Log out</button></nav></aside><main><h2>${menu[view]}</h2>${body}</main></div>`;
+}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;try{await ACT[b.dataset.act](b.dataset.id)}catch(x){toast(x.message)}});
+document.addEventListener('change',e=>{if(e.target.id==='mFile')onFile(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
+(async()=>{try{idb=await openDB();me=await get('users',sessionStorage.getItem('itms-user'));await render()}catch(x){$('#root').textContent='Could not start: '+x.message+'. Use an up-to-date Chrome or Edge browser.'}})();
+</script>
+</body>
+</html>
