@@ -48,7 +48,25 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-a
 dialog{margin:auto;border:0;border-radius:14px;padding:20px;width:min(430px,94vw);max-height:92vh}
 dialog::backdrop{background:#2b171699}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:9;max-width:92vw}
-@media(max-width:760px){.auth,.app{grid-template-columns:1fr}.app{grid-template-rows:auto 1fr}aside{min-width:0}aside nav{flex-direction:row;overflow-x:auto}main{padding:14px}}
+.app{grid-template-columns:220px minmax(0,1fr)}
+aside nav button{display:flex;align-items:center;gap:10px}svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.top{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);margin:-22px -22px 18px;padding:12px 22px}
+.top h2{margin:0;font-size:1.3rem}.top .who{display:flex;gap:12px;align-items:center;font-size:.85rem;flex-wrap:wrap}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--crimson);color:var(--peach);display:grid;place-items:center;font-weight:700}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--low);margin-right:5px}.dot.off{background:var(--high)}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;justify-content:space-between;gap:8px}
+.kpi b{display:block;font:700 1.55rem Georgia,serif;color:var(--crimson)}.kpi span{font-size:.78rem;display:block}.kpi small{font-size:.72rem;color:#7d625c}
+.kpi i{width:36px;height:36px;flex:none;border-radius:10px;background:#f6e2d3;color:var(--crimson);display:grid;place-items:center}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;margin-bottom:14px}.grid>.card{margin:0}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c7{grid-column:span 7}.c8{grid-column:span 8}
+.chart{width:100%;height:auto;display:block}.chart text{font:11px system-ui;fill:#7d625c}
+.item{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:.85rem}.item img{width:54px;height:38px;object-fit:cover;border-radius:6px}
+.types{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:6px}.types b{display:block;font:700 1.3rem Georgia,serif}.types div{background:#f9ede3;border-radius:10px;padding:10px 4px;font-size:.78rem;color:var(--crimson)}.types svg.ic{width:28px;height:28px}
+.shots{display:flex;gap:10px;overflow-x:auto}.shots figure{flex:0 0 170px;font-size:.75rem}.shots img{width:100%;height:100px;object-fit:cover;border-radius:8px}
+#detector .stage canvas{aspect-ratio:16/9}#detector .cards{grid-template-columns:repeat(3,1fr);gap:8px}#detector .cards .card{padding:8px}#detector .stat b{font-size:1.25rem}
+@media(max-width:1200px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.c3,.c4{grid-column:span 6}.c5,.c7,.c8{grid-column:span 12}}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.c3,.c4{grid-column:span 12}.top{margin:-14px -14px 14px;padding:10px 14px}.auth,.app{grid-template-columns:1fr}.app{grid-template-rows:auto 1fr}aside{min-width:0}aside nav{flex-direction:row;overflow-x:auto}main{padding:14px}}
 @media print{aside,.noprint{display:none!important}.app{display:block}}
 </style>
 </head>
@@ -184,20 +202,75 @@ async function authScreen(){
     }catch(x){toast(x.message)}};
 }
 
+/* ========== ICONS AND CHARTS ========== */
+const IC={dashboard:'M3 11l9-8 9 8v10h-6v-6H9v6H3z',employees:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c3 .5 4 2.5 4 6',roads:'M7 3L3 21M17 3l4 18M12 4v3M12 11v3M12 18v3',monitor:'M3 6h13v12H3zM16 10l5-3v10l-5-3',predict:'M3 17l6-6 4 4 8-9M15 6h6v6',signals:'M8 2h8v20H8zM12 6v1M12 12v1M12 18v1',requests:'M4 4h16v13H9l-5 4zM8 9h8M8 13h5',tasks:'M4 4h16v17H4zM8 12l3 3 5-6',reports:'M5 3h10l4 4v14H5zM9 17v-4M12 17V9M15 17v-6',activity:'M3 12h4l3-8 4 16 3-8h4',notes:'M6 17V10a6 6 0 0112 0v7l2 2H4zM10 22h4',settings:'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',logout:'M10 4H4v16h6M15 8l4 4-4 4M19 12H9',cars:'M3 17v-5l3-5h12l3 5v5H3zM3 12h18M7 17v3M17 17v3',motorcycles:'M5 19a3 3 0 100-6 3 3 0 000 6zM19 19a3 3 0 100-6 3 3 0 000 6zM5 16l5-6h5l4 6M13 6h3l1 4',buses:'M5 3h14v15H5zM5 11h14M8 18v3M16 18v3',trucks:'M2 6h12v11H2zM14 10h4l4 4v3h-8M6 20v-3M18 20v-3'};
+const icon=k=>`<svg class="ic" viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>`;
+const kpi=(label,value,note,ic)=>`<div class="kpi"><div><span>${label}</span><b>${value}</b><small>${note}</small></div><i>${icon(ic)}</i></div>`;
+const COLOR={Low:'#2e7d4f',Medium:'#d98e04',High:'#b3261e',None:'#b9aaa3'};
+function lineChart(points){
+  const x=i=>34+i*(344/(points.length-1)),y=v=>140-v*1.25,have=points.map((p,i)=>[p.v,i]).filter(p=>p[0]!=null);
+  const path=have.map(([v,i],n)=>`${n?'L':'M'}${x(i)},${y(v)}`).join('');
+  return `<svg class="chart" viewBox="0 0 400 165">${[0,50,100].map(v=>`<line x1="34" x2="380" y1="${y(v)}" y2="${y(v)}" stroke="#ead6c6"/><text x="2" y="${y(v)+4}">${v}%</text>`).join('')}
+  ${have.length>1?`<path d="${path}L${x(have.at(-1)[1])},140L${x(have[0][1])},140Z" fill="#e6b79455"/><path d="${path}" fill="none" stroke="#8e2f2e" stroke-width="2.5"/>`:''}${have.map(([v,i])=>`<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#8e2f2e"><title>${points[i].l}: ${v}%</title></circle>`).join('')}
+  ${points.map((p,i)=>i%4===3?`<text x="${x(i)}" y="158" text-anchor="middle">${p.l}</text>`:'').join('')}</svg>`;
+}
+function barChart(points){
+  const max=Math.max(1,...points.map(p=>p.v));
+  return `<svg class="chart" viewBox="0 0 400 165">${points.map((p,i)=>{const h=p.v/max*115,x=14+i*55;return`<rect x="${x}" y="${140-h}" width="34" height="${h}" rx="5" fill="${i===points.length-1?'#8e2f2e':'#e6b794'}"/><text x="${x+17}" y="${134-h}" text-anchor="middle">${p.v}</text><text x="${x+17}" y="158" text-anchor="middle">${p.l}</text>`}).join('')}</svg>`;
+}
+/* Schematic (not geographic) map: each road is drawn in its congestion colour */
+function roadMap(items){
+  const lines=['M10 60 C120 50 250 95 390 70','M80 8 C95 90 70 170 110 232','M10 190 C130 170 240 120 390 150','M290 8 C270 90 320 160 300 232','M10 8 L390 232','M190 8 L200 232'],at=[[240,70],[88,130],[255,140],[300,200],[75,46],[198,215]];
+  return `<svg class="chart" viewBox="0 0 400 240" style="background:#f6ede6;border-radius:10px">${lines.map(d=>`<path d="${d}" fill="none" stroke="#fff" stroke-width="13"/>`).join('')}
+  ${items.slice(0,6).map((x,i)=>`<path d="${lines[i]}" fill="none" stroke="${COLOR[x.l?x.l.level:'None']}" stroke-width="6" stroke-linecap="round"/>`).join('')}
+  ${items.slice(0,6).map((x,i)=>`<circle cx="${at[i][0]}" cy="${at[i][1]}" r="11" fill="#2b1716"/><text x="${at[i][0]}" y="${at[i][1]+4}" text-anchor="middle" style="fill:#fff;font-weight:700">${i+1}</text>`).join('')}</svg>
+  <p class="muted">${items.slice(0,6).map((x,i)=>`<b>${i+1}</b> ${esc(x.r.name)}`).join(' · ')||'No roads yet.'}</p>
+  <p class="muted">Green: low · Orange: medium · Red: high · Grey: no data. Schematic view${items.length>6?', first 6 roads':''}.</p>`;
+}
+function detector(roads,cams){return `<div id="detector"><div class="row"><label>Road<select id="mRoad">${roads.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></label>
+  <label>Camera (optional)<select id="mCam"><option value="">Uploaded file</option>${cams.map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(roads.find(r=>r.id===c.roadId).name)})</option>`).join('')}</select></label>
+  <label>Upload video or image<input type="file" id="mFile" accept="video/*,image/*"></label></div>
+  <p style="margin-top:10px">${btn('webcam','','Start live camera')} ${btn('stop','','Stop','alt')}</p>
+  <p id="mStatus" class="muted">Choose a traffic video, an image, or start the camera. Internet is needed to load the AI model.</p>
+  <div class="stage"><canvas id="mCanvas" width="640" height="360"></canvas></div>
+  <div class="cards" id="mStats"></div>
+  <label>Waiting time in seconds (measured from stopped vehicles, you can correct it)</label><input id="mWait" type="number" min="0" max="3600" value="0">
+  <button class="wide" id="mSave" data-act="saveRecord" disabled>Save result to database</button></div>`}
+
 /* ========== PAGES ========== */
 const MENU={
   admin:{dashboard:'Dashboard',employees:'Employees',roads:'Roads & Cameras',monitor:'AI Monitoring',predict:'Predictions',signals:'Signals',requests:'Signal Requests',tasks:'Tasks',reports:'Reports & History',activity:'Activity',notes:'Notifications',settings:'Settings'},
   employee:{dashboard:'Dashboard',roads:'My Roads',monitor:'AI Monitoring',predict:'Predictions',signals:'Signals',requests:'My Requests',tasks:'My Tasks',reports:'Reports & History',notes:'Notifications',settings:'Settings'}};
 const PAGES={
 async dashboard(){
-  const roads=await myRoads(),ids=roads.map(r=>r.id),records=(await all('records')).filter(r=>ids.includes(r.roadId)),list=await priorities();
-  const now=roads.map(r=>({r,l:latest(records,r.id)}));
-  const veh=records.filter(r=>new Date(r.ts).toDateString()===new Date().toDateString()).reduce((s,r)=>s+r.total,0);
+  const roads=await myRoads(),ids=roads.map(r=>r.id),records=(await all('records')).filter(r=>ids.includes(r.roadId)).sort((a,b)=>b.ts-a.ts),list=await priorities();
+  const cams=(await all('cameras')).filter(c=>ids.includes(c.roadId)),online=cams.filter(c=>c.status==='online');
+  const now=roads.map(r=>({r,l:latest(records,r.id)})),seen=now.filter(x=>x.l);
+  const onDay=back=>{const d=new Date();d.setDate(d.getDate()-back);return records.filter(r=>new Date(r.ts).toDateString()===d.toDateString())};
+  const sum=(l,k)=>l.reduce((s,r)=>s+r[k],0),avg=l=>l.length?Math.round(sum(l,'congestion')/l.length):null;
+  const today=onDay(0),yest=sum(onDay(1),'total'),veh=sum(today,'total'),change=yest?Math.round((veh-yest)/yest*100):null;
   const open=(await all('tasks')).filter(t=>t.status==='pending'&&(isAdmin()||t.userId===me.id)).length;
   const pend=(await all('requests')).filter(t=>t.status==='pending'&&(isAdmin()||t.userId===me.id)).length;
-  return `<div class="cards">${stat(roads.length,isAdmin()?'Roads':'Assigned roads')}${isAdmin()?stat((await all('users')).filter(u=>u.role==='employee').length,'Employees'):''}${stat(veh,'Vehicles counted today')}${stat(now.filter(x=>x.l&&x.l.level==='High').length,'Congested roads')}${stat(open,'Open tasks')}${stat(pend,'Pending requests')}</div>`
-  +card('Current congestion',now.length?now.map(({r,l})=>`<div><b>${esc(r.name)}</b> ${l?`${tag(l.level)} <span class="muted">${l.congestion}% · ${when(l.ts)}${l.source==='Sample'?' · sample data':''}</span>${bar(l.congestion)}`:'<span class="muted">No data yet</span>'+bar(0)}</div>`).join(''):'<p class="muted">No roads yet.</p>')
-  +(list[0]?card('Priority road now (Explainable AI)',`<p>${esc(explain(list[0],0,list))}</p>`):'');
+  const cong=seen.length?Math.round(seen.reduce((s,x)=>s+x.l.congestion,0)/seen.length):null;
+  const hours=[...Array(24)].map((_,i)=>{const start=new Date();start.setMinutes(0,0,0);const a=start.getTime()-(23-i)*36e5;return{l:new Date(a).getHours()+':00',v:avg(records.filter(r=>r.ts>=a&&r.ts<a+36e5))}});
+  const week=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return{l:d.toLocaleDateString('en',{weekday:'short'}),v:sum(onDay(6-i),'total')}});
+  const alerts=records.filter(r=>r.level!=='Low').slice(0,5),shots=records.filter(r=>String(r.thumb||'').startsWith('data:image/jpeg')).slice(0,8);
+  const name=id=>esc(roads.find(r=>r.id===id)?.name);
+  return `<div class="kpis">${kpi('Vehicles today',veh,change==null?'no data for yesterday':`${change>=0?'▲':'▼'} ${Math.abs(change)}% vs yesterday`,'cars')}
+  ${kpi('Traffic density',cong==null?'-':cong+'%',cong==null?'no data':level(cong)+' on average','predict')}
+  ${kpi('Congested roads',seen.filter(x=>x.l.level==='High').length,`of ${roads.length} ${isAdmin()?'roads':'assigned roads'}`,'roads')}
+  ${kpi('Active cameras',`${online.length}/${cams.length}`,'marked online','monitor')}
+  ${isAdmin()?kpi('Employees',(await all('users')).filter(u=>u.role==='employee').length,'accounts','employees'):kpi('Assigned roads',roads.length,'your area','signals')}
+  ${kpi('Open tasks',open,`${pend} signal request(s) pending`,'tasks')}</div>
+  <div class="grid"><section class="card c5"><h3>Live traffic feed (AI detection)</h3>${roads.length?detector(roads,online):'<p class="muted">No road available yet. '+(isAdmin()?'Add a road, or load sample data from Settings.':'Ask the Admin to assign one.')+'</p>'}</section>
+  <section class="card c4"><h3>Traffic flow map</h3>${roadMap(now)}</section>
+  <section class="card c3"><h3>Recent alerts</h3>${alerts.map(r=>`<div class="item">${tag(r.level)}<div><b>${name(r.roadId)}</b><br><span class="muted">${r.congestion}% · ${when(r.ts)}</span></div></div>`).join('')||'<p class="muted">No medium or high traffic alerts.</p>'}</section></div>
+  <div class="grid"><section class="card c4"><h3>Density trend (last 24 hours)</h3>${lineChart(hours)}</section>
+  <section class="card c4"><h3>Top congested roads</h3>${seen.sort((a,b)=>b.l.congestion-a.l.congestion).slice(0,5).map((x,i)=>`<div style="font-size:.85rem">${i+1}. ${esc(x.r.name)} <b style="float:right">${x.l.congestion}%</b></div>${bar(x.l.congestion)}`).join('')||'<p class="muted">No data yet.</p>'}</section>
+  <section class="card c4"><h3>Vehicles recorded (7 days)</h3>${barChart(week)}</section></div>
+  <div class="grid"><section class="card c5"><h3>Vehicle recognition summary (today)</h3><div class="types">${[['cars','Cars'],['motorcycles','Motorcycles'],['buses','Buses'],['trucks','Trucks']].map(([k,l])=>`<div>${icon(k)}<b>${sum(today,k)}</b>${l}</div>`).join('')}</div></section>
+  <section class="card c7"><h3>Explainable AI: road priority</h3>${list.slice(0,3).map((p,i)=>`<div class="item"><span class="avatar">${i+1}</span><div style="flex:1">${esc(explain(p,i,list))}</div></div>`).join('')||'<p class="muted">No roads yet.</p>'}</section></div>
+  <section class="card"><h3>Detection archive</h3>${shots.length?`<div class="shots">${shots.map(r=>`<figure><img src="${esc(r.thumb)}" alt="Detection snapshot"><figcaption>${name(r.roadId)}<br>${r.total} vehicles · ${when(r.ts)}</figcaption></figure>`).join('')}</div>`:'<p class="muted">Snapshots appear here after you save an AI detection result.</p>'}</section>`;
 },
 async employees(){needAdmin();
   const roads=await all('roads'),users=(await all('users')).filter(u=>u.role==='employee');
@@ -214,16 +287,7 @@ async monitor(){
   if(!roads.length)return card('AI monitoring',`<p class="muted">${isAdmin()?'Add a road first.':'No road has been assigned to you yet.'}</p>`);
   const cams=(await all('cameras')).filter(c=>c.status==='online'&&roads.some(r=>r.id===c.roadId));
   const recs=(await all('records')).filter(r=>roads.some(x=>x.id===r.roadId)).sort((a,b)=>b.ts-a.ts).slice(0,10);
-  return card('AI vehicle detection',`<div class="row"><label>Road<select id="mRoad">${roads.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></label>
-  <label>Camera (optional)<select id="mCam"><option value="">Uploaded file</option>${cams.map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(roads.find(r=>r.id===c.roadId).name)})</option>`).join('')}</select></label>
-  <label>Upload video or image<input type="file" id="mFile" accept="video/*,image/*"></label></div>
-  <p style="margin-top:10px">${btn('webcam','','Start live camera')} ${btn('stop','','Stop','alt')}</p>
-  <p id="mStatus" class="muted">Choose a traffic video, an image, or start the camera. Internet is needed to load the AI model.</p>
-  <div class="stage"><canvas id="mCanvas" width="640" height="360"></canvas></div>
-  <div class="cards" id="mStats"></div>
-  <label>Waiting time in seconds (measured from stopped vehicles, you can correct it)</label><input id="mWait" type="number" min="0" max="3600" value="0">
-  <button class="wide" id="mSave" data-act="saveRecord" disabled>Save result to database</button>`)
-  +card('Latest results',recordTable(recs,roads));
+  return card('AI vehicle detection',detector(roads,cams))+card('Latest results',recordTable(recs,roads));
 },
 async predict(){
   const roads=await myRoads(),records=await all('records');
@@ -367,7 +431,8 @@ const ACT={
     try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=s;stream=s;await v.play();await analyse(v,true,'AI live camera')}
     catch(x){$('#mStatus').textContent='Camera problem: '+x.message}},
   stop(){stopAI();$('#mRoad').disabled=false;$('#mStatus').textContent=result?'Stopped. You can save the result.':'Stopped.'},
-  async saveRecord(){if(!result)return;await needRoad(result.roadId);const r={...result,wait:clamp(Number($('#mWait').value)||0,0,3600),userId:me.id,ts:Date.now()};
+  async saveRecord(){if(!result)return;await needRoad(result.roadId);const c=$('#mCanvas'),small=document.createElement('canvas');small.width=320;small.height=Math.round(320*c.height/c.width);small.getContext('2d').drawImage(c,0,0,small.width,small.height);
+    const r={...result,thumb:small.toDataURL('image/jpeg',.65),wait:clamp(Number($('#mWait').value)||0,0,3600),userId:me.id,ts:Date.now()};
     stopAI();result=null;await put('records',r);const road=await get('roads',r.roadId);await log(`Saved AI result for ${road.name}: ${r.total} vehicles, ${r.level}`);
     if(r.level==='High')await notifyAdmins(`High congestion on ${road.name} (${r.congestion}%)`);await render();toast('Result saved')},
   async applyGreen(id){const p=(await priorities()).find(x=>x.road.id===id);await setGreen(id,p.green);await render();toast('Recommendation applied')},
@@ -422,7 +487,9 @@ async function render(){
   const menu=MENU[me.role];if(!menu[view])view='dashboard';
   const unread=(await all('notes')).filter(n=>n.userId===me.id&&!n.read).length;
   const body=await PAGES[view]();
-  $('#root').innerHTML=`<div class="app"><aside><h1>ITMS</h1><small>${isAdmin()?'Admin':'Employee'} Portal · ${esc(me.name)}</small><nav>${Object.entries(menu).map(([k,v])=>`<button class="${k===view?'on':''}" data-act="go" data-id="${k}">${v}${k==='notes'&&unread&&view!=='notes'?` (${unread})`:''}</button>`).join('')}<button data-act="logout">Log out</button></nav></aside><main><h2>${menu[view]}</h2>${body}</main></div>`;
+  $('#root').innerHTML=`<div class="app"><aside><h1>ITMS</h1><small>${isAdmin()?'Admin':'Employee'} Portal</small><nav>${Object.entries(menu).map(([k,v])=>`<button class="${k===view?'on':''}" data-act="go" data-id="${k}">${icon(k)}${v}${k==='notes'&&unread&&view!=='notes'?` (${unread})`:''}</button>`).join('')}<button data-act="logout">${icon('logout')}Log out</button></nav></aside><main>
+  <header class="top noprint"><h2>${menu[view]}</h2><div class="who"><span><i class="dot ${navigator.onLine?'':'off'}"></i>${navigator.onLine?'Online':'Offline: AI may not load'}</span><span>${new Date().toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</span><button class="sm alt" data-act="go" data-id="notes" aria-label="Notifications">${icon('notes')} ${view==='notes'?0:unread}</button><span class="avatar">${esc(me.name[0]||'?').toUpperCase()}</span><b>${esc(me.name)}</b></div></header>${body}</main></div>`;
+  const cv=$('#mCanvas');if(cv){const g=cv.getContext('2d');g.fillStyle='#e6b794';g.font='20px system-ui';g.textAlign='center';g.fillText('Upload a traffic video or start the camera',320,180);g.textAlign='start'}
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;try{await ACT[b.dataset.act](b.dataset.id)}catch(x){toast(x.message)}});
 document.addEventListener('change',e=>{if(e.target.id==='mFile')onFile(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
